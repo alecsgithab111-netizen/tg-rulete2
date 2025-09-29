@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Gifts Battle</title>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="https://unpkg.com/@tonconnect/ui@latest/dist/tonconnect-ui.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+            background: #0a0a0a; color: white; min-height: 100vh;
+        }
+        .container { max-width: 400px; margin: 0 auto; padding: 60px 0 70px; }
+        
+        /* Шапка */
+        .header {
+            position: fixed; top: 0; left: 0; right: 0; background: #1a1a1a;
+            padding: 15px; z-index: 1000; border-bottom: 1px solid #333;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .balance { font-size: 18px; font-weight: bold; }
+        .connect-wallet {
+            background: #0088cc; color: white; border: none; padding: 8px 15px;
+            border-radius: 15px; font-size: 12px; cursor: pointer;
+        }
+        .wallet-connected { background: #27ae60; }
+        
+        /* Навигация */
+        .navigation {
+            position: fixed; bottom: 0; left: 0; right: 0; background: #1a1a1a;
+            display: flex; justify-content: space-around; padding: 15px 0;
+            border-top: 1px solid #333;
+        }
+        .nav-item {
+            text-align: center; cursor: pointer; padding: 8px; border-radius: 10px;
+            transition: background 0.3s; flex: 1; margin: 0 5px;
+        }
+        .nav-item.active { background: #0088cc; }
+        .nav-icon { font-size: 20px; margin-bottom: 2px; }
+        .nav-text { font-size: 10px; }
+        
+        /* Контент */
+        .page { display: none; padding: 20px; }
+        .page.active { display: block; }
+        
+        /* Страница подключения кошелька */
+        .wallet-connect-page { text-align: center; }
+        .wallet-title { font-size: 24px; font-weight: bold; margin-bottom: 10px; }
+        .wallet-subtitle { color: #888; margin-bottom: 30px; font-size: 16px; }
+        .ton-connect-button { margin: 20px 0; }
+        
+        /* Кейсы */
+        .cases-grid { display: flex; flex-direction: column; gap: 15px; margin-top: 20px; }
+        .case-item {
+            background: #1a1a1a; border-radius: 15px; padding: 20px; text-align: center;
+            border: 2px solid #333; cursor: pointer;
+        }
+        .case-name { font-size: 18px; font-weight: bold; margin-bottom: 10px; }
+        .case-price {
+            background: #0088cc; color: white; padding: 10px 20px;
+            border-radius: 10px; font-size: 16px; font-weight: bold;
+        }
+        .free-case { border-color: gold; }
+        .free-badge {
+            background: gold; color: black; padding: 5px 10px; border-radius: 10px;
+            font-size: 12px; margin-bottom: 10px; display: inline-block;
+        }
+        .timer { font-size: 14px; color: #888; margin-top: 10px; }
+        
+        /* Содержимое кейса */
+        .case-contents { background: #1a1a1a; border-radius: 15px; padding: 20px; margin-top: 20px; }
+        .case-item-small {
+            background: #2a2a2a; border-radius: 10px; padding: 15px; margin: 10px 0;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .item-info { display: flex; align-items: center; gap: 10px; }
+        .item-value {
+            background: #0088cc; color: white; padding: 5px 10px;
+            border-radius: 8px; font-size: 14px;
+        }
+        .open-button {
+            background: gold; color: black; border: none; padding: 12px 30px;
+            border-radius: 10px; font-size: 16px; font-weight: bold; cursor: pointer;
+            margin-top: 20px; width: 100%;
+        }
+        .open-button:disabled { background: #666; color: #999; cursor: not-allowed; }
+        
+        /* Профиль */
+        .profile-section {
+            background: #1a1a1a; border-radius: 15px; padding: 20px; margin: 10px 0;
+        }
+        .profile-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 15px 0; }
+        .stat-item { background: #2a2a2a; padding: 15px; border-radius: 10px; text-align: center; }
+        .stat-value { font-size: 18px; font-weight: bold; color: gold; }
+        .stat-label { font-size: 12px; color: #888; margin-top: 5px; }
+        .inventory-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 15px; }
+        .inventory-item {
+            background: #2a2a2a; border-radius: 8px; padding: 12px; text-align: center;
+            border: 1px solid #333;
+        }
+        .item-name { font-size: 12px; margin: 4px 0; }
+        .item-value-small { font-size: 11px; color: #888; }
+        .back-button { font-size: 20px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <!-- Шапка -->
+    <div class="header">
+        <div class="back-button" onclick="goBack()" style="display: none;">←</div>
+        <div class="balance">⭐ <span id="starBalance">0</span></div>
+        <button class="connect-wallet" onclick="showWalletConnect()" id="walletButton">
+            Подключить кошелек
+        </button>
+    </div>
+
+    <!-- Основной контент -->
+    <div class="container">
+        <!-- Главная страница с кейсами -->
+        <div id="mainPage" class="page active">
+            <h2>🎁 Кейсы</h2>
+            <div class="cases-grid">
+                <!-- Free Box -->
+                <div class="case-item free-case" onclick="showCaseContents('free')">
+                    <div class="free-badge">FREE BOX</div>
+                    <div class="case-name">БЕСПЛАТНЫЙ КЕЙС</div>
+                    <div class="case-price">0 ⭐</div>
+                    <div class="timer" id="freeTimer">Доступно сейчас!</div>
+                </div>
+                
+                <!-- Snoop Dogg Case -->
+                <div class="case-item" onclick="showCaseContents('snoop')">
+                    <div class="case-name">SNOOP DOG CASE</div>
+                    <div class="case-price">180 ⭐</div>
+                </div>
+                
+                <!-- Floor Case -->
+                <div class="case-item" onclick="showCaseContents('floor')">
+                    <div class="case-name">FLOOR CASE</div>
+                    <div class="case-price">180 ⭐</div>
+                </div>
+                
+                <!-- Rolex Case -->
+                <div class="case-item" onclick="showCaseContents('rolex')">
+                    <div class="case-name">ROLEX CASE</div>
+                    <div class="case-price">1800 ⭐</div>
+                </div>
+                
+                <!-- Pepe Case -->
+                <div class="case-item" onclick="showCaseContents('pepe')">
+                    <div class="case-name">PEPE CASE</div>
+                    <div class="case-price">60000 ⭐</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Страница подключения кошелька -->
+        <div id="walletConnectPage" class="page wallet-connect-page">
+            <div class="wallet-title">Connect your TON wallet</div>
+            <div class="wallet-subtitle">Use TON Connect to connect your wallet</div>
+            <div class="ton-connect-button" id="ton-connect-button"></div>
+        </div>
+
+        <!-- Free Box -->
+        <div id="freeCasePage" class="page">
+            <h2>🎁 Free Box</h2>
+            <div class="case-contents">
+                <h3>СОДЕРЖИМОЕ КЕЙСА</h3>
+                <div class="case-item-small"><div class="item-info">⭐ 2 Stars</div><div class="item-value">Часто</div></div>
+                <div class="case-item-small"><div class="item-info">⭐ 7 Stars</div><div class="item-value">Часто</div></div>
+                <div class="case-item-small"><div class="item-info">⭐ 10 Stars</div><div class="item-value">Часто</div></div>
+                <div class="case-item-small"><div class="item-info">⭐ 15 Stars</div><div class="item-value">Средне</div></div>
+                <div class="case-item-small"><div class="item-info">⭐ 25 Stars</div><div class="item-value">Средне</div></div>
+                <div class="case-item-small"><div class="item-info">⭐ 1080 Stars</div><div class="item-value">Очень редко</div></div>
+                <button class="open-button" id="openFreeButton" onclick="openFreeCase()">ОТКРЫТЬ</button>
+            </div>
+        </div>
+
+        <!-- Snoop Dogg Case -->
+        <div id="snoopCasePage" class="page">
+            <h2>🎁 Snoop Dogg Case</h2>
+            <div class="case-contents">
+                <h3>СОДЕРЖИМОЕ КЕЙСА</h3>
+                <div class="case-item-small"><div class="item-info">🎤 Snoop Microphone</div><div class="item-value">NFT</div></div>
+                <div class="case-item-small"><div class="item-info">🎧 Snoop Headphones</div><div class="item-value">NFT</div></div>
+                <div class="case-item-small"><div class="item-info">🚬 Snoop Cigar</div><div class="item-value">NFT</div></div>
+                <div class="case-item-small"><div class="item-info">👑 Snoop Crown</div><div class="item-value">NFT</div></div>
+                <button class="open-button" onclick="openCase('snoop')">ОТКРЫТЬ ЗА 180 ⭐</button>
+            </div>
+        </div>
+
+        <!-- Floor Case -->
+        <div id="floorCasePage" class="page">
+            <h2>🎁 Floor Case</h2>
+            <div class="case-contents">
+                <h3>СОДЕРЖИМОЕ КЕЙСА</h3>
+                <div class="case-item-small"><div class="item-info">🏠 Floor House</div><div class="item-value">NFT</div></div>
+                <div class="case-item-small"><div class="item-info">🎵 Floor Music</div><div class="item-value">NFT</div></div>
+                <div class="case-item-small"><div class="item-info">🎨 Floor Art</div><div class="item-value">NFT</div></div>
+                <div class="case-item-small"><div class="item-info">🌟 Floor Star</div><div class="item-value">NFT</div></div>
+                <button class="open-button" onclick="openCase('floor')">ОТКРЫТЬ ЗА 180 ⭐</button>
+            </div>
+        </div>
+
+        <!-- Rolex Case -->
+        <div id="rolexCasePage" class="page">
+            <h2>🎁 Rolex Case</h2>
+            <div class="case-contents">
+                <h3>СОДЕРЖИМОЕ КЕЙСА</h3>
+                <div class="case-item-small"><div class="item-info">⌚ Rolex Submariner</div><div class="item-value">NFT</div></div>
+                <div class="case-item-small"><div class="item-info">⌚ Rolex Daytona</div><div class="item-value">NFT</div></div>
+                <div class="case-item-small"><div class="item-info">⌚ Rolex GMT</div><div class="item-value">NFT</div></div>
+                <div class="case-item-small"><div class="item-info">💎 Diamond Rolex</div><div class="item-value">NFT</div></div>
+                <button class="open-button" onclick="openCase('rolex')">ОТКРЫТЬ ЗА 1800 ⭐</button>
+            </div>
+        </div>
+
+        <!-- Pepe Case -->
+        <div id="pepeCasePage" class="page">
+            <h2>🎁 Pepe Case</h2>
+            <div class="case-contents">
+                <h3>СОДЕРЖИМОЕ КЕЙСА</h3>
+                <div class="case-item-small"><div class="item-info">🐸 Rare Pepe</div><div class="item-value">NFT</div></div>
+                <div class="case-item-small"><div class="item-info">👑 King Pepe</div><div class="item-value">NFT</div></div>
+                <div class="case-item-small"><div class="item-info">⚡ Lightning Pepe</div><div class="item-value">NFT</div></div>
+                <div class="case-item-small"><div class="item-info">🌟 Legendary Pepe</div><div class="item-value">NFT</div></div>
+                <button class="open-button" onclick="openCase('pepe')">ОТКРЫТЬ ЗА 60000 ⭐</button>
+            </div>
+        </div>
+
+        <!-- Профиль -->
+        <div id="profilePage" class="page">
+            <h2>👤 Профиль</h2>
+            
+            <div class="profile-section">
+                <h3>📊 Статистика</h3>
+                <div class="profile-stats">
+                    <div class="stat-item">
+                        <div class="stat-value" id="totalOpened">0</div>
+                        <div class="stat-label">Открыто кейсов</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="totalSpent">0</div>
+                        <div class="stat-label">Потрачено звезд</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="userLevel">1</div>
+                        <div class="stat-label">Уровень</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="stat-value" id="daysInGame">1</div>
+                        <div class="stat-label">Дней в игре</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="profile-section">
+                <h3>🎒 Инвентарь</h3>
+                <div class="inventory-grid" id="inventoryGrid">
+                    <!-- Инвентарь будет загружаться через JS -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Навигация -->
+    <div class="navigation">
+        <div class="nav-item active" onclick="showPage('main')">
+            <div class="nav-icon">🎁</div>
+            <div class="nav-text">Кейсы</div>
+        </div>
+        <div class="nav-item" onclick="showPage('profile')">
+            <div class="nav-icon">👤</div>
+            <div class="nav-text">Профиль</div>
+        </div>
+    </div>
+
+    <script>
+        let tonConnectUI;
+        let currentPage = 'mainPage';
+        let pageHistory = [];
+        let userData = { 
+            starBalance: 0, 
+            freeCaseLastOpened: null, 
+            userId: null, 
+            walletConnected: false,
+            inventory: [],
+            totalOpened: 0,
+            totalSpent: 0,
+            joinDate: new Date().toISOString()
+        };
+
+        // Инициализация TON Connect
+        function initTonConnect() {
+            tonConnectUI = new TON_CONNECT_UI.TonConnectUI({
+                manifestUrl: 'https://ВАШ-ЛОГИН.github.io/ВАШ-РЕПОЗИТОРИЙ/tonconnect-manifest.json',
+                buttonRootId: 'ton-connect-button'
+            });
+
+            tonConnectUI.connectionRestored.then(() => {
+                updateWalletStatus(true);
+            });
+
+            tonConnectUI.onStatusChange(wallet => {
+                updateWalletStatus(!!wallet);
+            });
+        }
+
+        function updateWalletStatus(connected) {
+            const walletButton = document.getElementById('walletButton');
+            userData.walletConnected = connected;
+            
+            if (connected) {
+                walletButton.textContent = '✅ Кошелек';
+                walletButton.classList.add('wallet-connected');
+                setTimeout(() => {
+                    showPage('mainPage');
+                    pageHistory = [];
+                }, 1000);
+            } else {
+                walletButton.textContent = 'Подключить кошелек';
+                walletButton.classList.remove('wallet-connected');
+            }
+        }
+
+        // Навигация
+        function showPage(page) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            
+            document.getElementById(page + 'Page').classList.add('active');
+            event.currentTarget.classList.add('active');
+            
+            document.querySelector('.back-button').style.display = page === 'main' ? 'none' : 'block';
+            currentPage = page + 'Page';
+            
+            if (page === 'profile') {
+                updateProfile();
+            }
+        }
+
+        function showWalletConnect() { 
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            document.getElementById('walletConnectPage').classList.add('active');
+            document.querySelector('.back-button').style.display = 'block';
+            currentPage = 'walletConnectPage';
+            pageHistory.push('mainPage');
+        }
+
+        function goBack() {
+            if (pageHistory.length > 0) {
+                const prevPage = pageHistory.pop();
+                showPage(prevPage.replace('Page', ''));
+            } else {
+                showPage('main');
+            }
+        }
+
+        function navigateTo(page) {
+            pageHistory.push(currentPage);
+            showPage(page);
+        }
+
+        // Просмотр содержимого кейса
+        function showCaseContents(caseType) {
+            if (caseType === 'free') {
+                navigateTo('freeCase');
+            } else if (caseType === 'snoop') {
+                navigateTo('snoopCase');
+            } else if (caseType === 'floor') {
+                navigateTo('floorCase');
+            } else if (caseType === 'rolex') {
+                navigateTo('rolexCase');
+            } else if (caseType === 'pepe') {
+                navigateTo('pepeCase');
+            }
+        }
+
+        // Открытие Free Box
+        function openFreeCase() {
+            if (!isFreeCaseAvailable()) { 
+                alert('❌ Free Box будет доступен через 24 часа!'); 
+                return; 
+            }
+            
+            userData.freeCaseLastOpened = new Date().toISOString();
+            userData.totalOpened++;
+            
+            // Шансы выпадения для Free Box
+            const random = Math.random();
+            let starsWon;
+            
+            if (random < 0.4) { // 40% - 2 stars
+                starsWon = 2;
+            } else if (random < 0.7) { // 30% - 7 stars
+                starsWon = 7;
+            } else if (random < 0.9) { // 20% - 10 stars
+                starsWon = 10;
+            } else if (random < 0.97) { // 7% - 15 stars
+                starsWon = 15;
+            } else if (random < 0.995) { // 2.5% - 25 stars
+                starsWon = 25;
+            } else { // 0.5% - 1080 stars
+                starsWon = 1080;
+            }
+            
+            userData.starBalance += starsWon;
+            saveUserData(); 
+            updateBalance();
+            
+            alert(`🎉 Вы получили ${starsWon} ⭐ из Free Box!`);
+            showPage('main');
+            pageHistory = []; 
+            updateFreeCaseTimer();
+        }
+
+        // Открытие платных кейсов
+        function openCase(caseType) {
+            const casePrices = {
+                'snoop': 180,
+                'floor': 180, 
+                'rolex': 1800,
+                'pepe': 60000
+            };
+            
+            const price = casePrices[caseType];
+            
+            if (userData.starBalance >= price) {
+                userData.starBalance -= price;
+                userData.totalSpent += price;
+                userData.totalOpened++;
+                
+                // Добавляем случайный предмет в инвентарь
+                const caseItems = {
+                    'snoop': ['🎤 Snoop Microphone', '🎧 Snoop Headphones', '🚬 Snoop Cigar', '👑 Snoop Crown'],
+                    'floor': ['🏠 Floor House', '🎵 Floor Music', '🎨 Floor Art', '🌟 Floor Star'],
+                    'rolex': ['⌚ Rolex Submariner', '⌚ Rolex Daytona', '⌚ Rolex GMT', '💎 Diamond Rolex'],
+                    'pepe': ['🐸 Rare Pepe', '👑 King Pepe', '⚡ Lightning Pepe', '🌟 Legendary Pepe']
+                };
+                
+                const items = caseItems[caseType];
+                const randomItem = items[Math.floor(Math.random() * items.length)];
+                userData.inventory.push(randomItem);
+                
+                saveUserData(); 
+                updateBalance();
+                
+                alert(`🎉 Вы получили: ${randomItem}`);
+                showPage('main');
+                pageHistory = [];
+            } else {
+                alert('❌ Недостаточно звезд!');
+            }
+        }
+
+        // Обновление профиля
+        function updateProfile() {
+            document.getElementById('totalOpened').textContent = userData.totalOpened;
+            document.getElementById('totalSpent').textContent = userData.totalSpent;
+            document.getElementById('userLevel').textContent = Math.floor(userData.totalOpened / 10) + 1;
+            
+            const joinDate = new Date(userData.joinDate);
+            const daysInGame = Math.floor((new Date() - joinDate) / (1000 * 60 * 60 * 24)) + 1;
+            document.getElementById('daysInGame').textContent = daysInGame;
+            
+            // Обновление инвентаря
+            const inventoryGrid = document.getElementById('inventoryGrid');
+            inventoryGrid.innerHTML = '';
+            
+            if (userData.inventory.length === 0) {
+                inventoryGrid.innerHTML = '<div style="grid-column: 1/-1; text-align: center; color: #888; padding: 20px;">Инвентарь пуст</div>';
+            } else {
+                userData.inventory.forEach(item => {
+                    const itemElement = document.createElement('div');
+                    itemElement.className = 'inventory-item';
+                    itemElement.innerHTML = `
+                        <div>${item.split(' ')[0]}</div>
+                        <div class="item-name">${item}</div>
+                        <div class="item-value-small">NFT</div>
+                    `;
+                    inventoryGrid.appendChild(itemElement);
+                });
+            }
+        }
+
+        // Инициализация
+        function init() {
+            initTonConnect();
+            const tg = window.Telegram.WebApp;
+            userData.userId = (tg.initDataUnsafe && tg.initDataUnsafe.user) ? 
+                tg.initDataUnsafe.user.id.toString() : 
+                'local_user_' + Math.random().toString(36).substr(2, 9);
+            
+            const savedData = localStorage.getItem('gifts_battle_user_data');
+            if (savedData) {
+                const parsedData = JSON.parse(savedData);
+                if (parsedData[userData.userId]) {
+                    userData = {...userData, ...parsedData[userData.userId]};
+                }
+            }
+            
+            updateBalance();
+            updateFreeCaseTimer();
+            startFreeCaseTimer();
+        }
+
+        function updateBalance() { 
+            document.getElementById('starBalance').textContent = userData.starBalance; 
+        }
+
+        function isFreeCaseAvailable() {
+            if (!userData.freeCaseLastOpened) return true;
+            return (new Date() - new Date(userData.freeCaseLastOpened)) / (1000 * 60 * 60) >= 24;
+        }
+
+        function startFreeCaseTimer() {
+            setInterval(() => {
+                updateFreeCaseTimer();
+            }, 1000);
+        }
+
+        function updateFreeCaseTimer() {
+            const timeLeft = !userData.freeCaseLastOpened || isFreeCaseAvailable() ? 0 : 
+                Math.max(0, Math.floor((new Date(userData.freeCaseLastOpened).getTime() + 24 * 60 * 60 * 1000 - new Date().getTime()) / 1000));
+            
+            const timerElement = document.getElementById('freeTimer');
+            const openButton = document.getElementById('openFreeButton');
+            
+            if (timeLeft > 0) {
+                const hours = Math.floor(timeLeft / 3600);
+                const minutes = Math.floor((timeLeft % 3600) / 60);
+                const seconds = timeLeft % 60;
+                timerElement.textContent = `Доступно через: ${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
+                openButton.disabled = true;
+                openButton.textContent = 'НЕДОСТУПНО';
+            } else {
+                timerElement.textContent = 'Доступно сейчас!';
+                openButton.disabled = false;
+                openButton.textContent = 'ОТКРЫТЬ';
+            }
+        }
+
+        function saveUserData() {
+            let allUsersData = {};
+            const savedData = localStorage.getItem('gifts_battle_user_data');
+            if (savedData) allUsersData = JSON.parse(savedData);
+            
+            allUsersData[userData.userId] = { 
+                starBalance: userData.starBalance, 
+                freeCaseLastOpened: userData.freeCaseLastOpened, 
+                walletConnected: userData.walletConnected,
+                inventory: userData.inventory,
+                totalOpened: userData.totalOpened,
+                totalSpent: userData.totalSpent,
+                joinDate: userData.joinDate
+            };
+            
+            localStorage.setItem('gifts_battle_user_data', JSON.stringify(allUsersData));
+        }
+
+        document.addEventListener('DOMContentLoaded', init);
+    </script>
+</body>
+</html>
